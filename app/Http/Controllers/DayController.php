@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\CalendarDay;
+use App\Duration;
 use App\Models\Activity;
 use App\Models\Badge;
 use App\Models\BadgeDay;
-use Carbon\CarbonImmutable;
+use App\Models\Project;
+use App\Models\WorkType;
+use App\Space;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -14,7 +19,15 @@ class DayController extends Controller
 {
     public function show(string $date): View
     {
-        $day = $this->parseDay($date);
+        $day = CalendarDay::fromRoute($date);
+        $recent = Activity::query()
+            ->with(['project', 'workType'])
+            ->where('space', Space::Professional)
+            ->where(fn ($query) => $query->whereNotNull('project_id')->orWhereNotNull('work_type_id'))
+            ->latest('updated_at')
+            ->latest('id')
+            ->limit(100)
+            ->get();
 
         return view('days.show', [
             'day' => $day,
@@ -23,12 +36,17 @@ class DayController extends Controller
             'activities' => Activity::query()->with(['project', 'workType'])->where('date', $date)->chronological()->get(),
             'dayBadges' => BadgeDay::query()->with('badge')->where('date', $date)->orderBy('badge_id')->get(),
             'badges' => Badge::query()->orderBy('id')->get(),
+            'projects' => Project::query()->orderBy('name')->get(),
+            'workTypes' => WorkType::query()->orderBy('id')->get(),
+            'lastProjectId' => $recent->first()?->project_id,
+            'shortcuts' => $this->shortcuts($recent),
+            'lastLoggedDay' => Activity::lastLoggedDayBefore($day),
         ]);
     }
 
     public function updateBadges(Request $request, string $date): RedirectResponse
     {
-        $this->parseDay($date);
+        CalendarDay::fromRoute($date);
 
         $request->validate([
             'badges' => ['array'],
@@ -45,14 +63,32 @@ class DayController extends Controller
         return redirect()->route('days.show', $date)->with('status', 'Badges de la journée enregistrés.');
     }
 
-    private function parseDay(string $date): CarbonImmutable
+    /**
+     * The most frequent project, work type and duration combinations among recent activities.
+     *
+     * @param  Collection<int, Activity>  $recent
+     * @return list<array{label: string, project_id: int|null, work_type_id: int|null, duration_minutes: int}>
+     */
+    private function shortcuts(Collection $recent): array
     {
-        abort_unless(CarbonImmutable::canBeCreatedFromFormat($date, 'Y-m-d'), 404);
+        $shortcuts = $recent
+            ->filter(fn (Activity $activity): bool => ($activity->minutes() ?? 0) > 0)
+            ->groupBy(fn (Activity $activity): string => "{$activity->project_id}|{$activity->work_type_id}|{$activity->minutes()}")
+            ->sortByDesc(fn (Collection $group): int => $group->count())
+            ->take(6)
+            ->map(function (Collection $group): array {
+                /** @var Activity $activity */
+                $activity = $group->first();
+                $minutes = (int) $activity->minutes();
 
-        $day = CarbonImmutable::createFromFormat('!Y-m-d', $date);
+                return [
+                    'label' => implode(' · ', array_filter([$activity->project?->name, $activity->workType?->name, Duration::format($minutes)])),
+                    'project_id' => $activity->project_id,
+                    'work_type_id' => $activity->work_type_id,
+                    'duration_minutes' => $minutes,
+                ];
+            });
 
-        abort_unless($day !== null && $day->toDateString() === $date && $day->year === 2027, 404);
-
-        return $day;
+        return array_values($shortcuts->all());
     }
 }

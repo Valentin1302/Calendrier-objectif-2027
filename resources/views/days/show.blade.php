@@ -50,10 +50,90 @@
         </details>
     @endauth
 
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+            <span class="fw-semibold"><i class="bi bi-lightning-charge me-1"></i>Saisie rapide</span>
+            <span class="small text-body-secondary">
+                Ajouté en « {{ $day->lessThanOrEqualTo(today()) ? 'Terminé' : 'À faire' }} »
+            </span>
+        </div>
+        <div class="card-body">
+            @if ($shortcuts)
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    @foreach ($shortcuts as $shortcut)
+                        <form method="POST" action="{{ route('days.quick-activity.store', $day->toDateString()) }}">
+                            @csrf
+                            <input type="hidden" name="project_id" value="{{ $shortcut['project_id'] }}">
+                            <input type="hidden" name="work_type_id" value="{{ $shortcut['work_type_id'] }}">
+                            <button name="duration_minutes" value="{{ $shortcut['duration_minutes'] }}" class="btn btn-sm btn-primary">
+                                <i class="bi bi-plus-lg me-1"></i>{{ $shortcut['label'] }}
+                            </button>
+                        </form>
+                    @endforeach
+                </div>
+            @endif
+
+            <form method="POST" action="{{ route('days.quick-activity.store', $day->toDateString()) }}">
+                @csrf
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-4">
+                        <select name="project_id" class="form-select" aria-label="Projet">
+                            <option value="">Aucun projet</option>
+                            @foreach ($projects as $project)
+                                <option value="{{ $project->id }}" @selected((int) old('project_id', $lastProjectId) === $project->id)>{{ $project->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <select name="work_type_id" class="form-select" aria-label="Type de travail">
+                            <option value="">Type non précisé</option>
+                            @foreach ($workTypes as $workType)
+                                <option value="{{ $workType->id }}" @selected((int) old('work_type_id') === $workType->id)>{{ $workType->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <input type="text" name="detail" class="form-control" maxlength="150" placeholder="Détail (facultatif)" aria-label="Détail" value="{{ old('detail') }}">
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small text-body-secondary">Cliquez sur la durée pour ajouter :</span>
+                    @foreach ([30, 60, 120, 180, 240, 420] as $minutes)
+                        <button name="duration_minutes" value="{{ $minutes }}" class="btn btn-sm btn-outline-primary">{{ \App\Duration::format($minutes) }}</button>
+                    @endforeach
+                </div>
+            </form>
+
+            <hr>
+
+            <div class="d-flex flex-wrap gap-2">
+                @if ($lastLoggedDay)
+                    <form method="POST" action="{{ route('days.copied-day.store', $day->toDateString()) }}">
+                        @csrf
+                        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-copy me-1"></i>Copier le {{ $lastLoggedDay->translatedFormat('l j F') }}</button>
+                    </form>
+                @endif
+                <form method="POST" action="{{ route('days.copied-week.store', $day->toDateString()) }}"
+                      data-confirm="Copier les activités pro de la semaine précédente sur toute cette semaine ?">
+                    @csrf
+                    <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-calendar-week me-1"></i>Copier la semaine précédente</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
     @if ($activities->isNotEmpty())
-        <p class="fw-semibold">
-            ✅ {{ $activities->where('status', \App\ActivityStatus::Done)->count() }} activité(s) terminée(s) sur {{ $activities->count() }}
-        </p>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <p class="fw-semibold mb-0">
+                ✅ {{ $activities->where('status', \App\ActivityStatus::Done)->count() }} activité(s) terminée(s) sur {{ $activities->count() }}
+            </p>
+            @if ($activities->whereIn('status', [\App\ActivityStatus::Todo, \App\ActivityStatus::InProgress])->isNotEmpty())
+                <form method="POST" action="{{ route('days.completion.store', $day->toDateString()) }}">
+                    @csrf
+                    <button class="btn btn-sm btn-success"><i class="bi bi-check2-all me-1"></i>Tout marquer terminé</button>
+                </form>
+            @endif
+        </div>
     @endif
 
     <div class="list-group">

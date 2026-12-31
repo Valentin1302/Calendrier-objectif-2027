@@ -64,6 +64,20 @@ class Activity extends Model
     }
 
     /**
+     * Latest day with professional activities before the given day.
+     */
+    public static function lastLoggedDayBefore(CarbonImmutable $day): ?CarbonImmutable
+    {
+        return static::query()
+            ->where('space', Space::Professional)
+            ->where('status', '!=', ActivityStatus::Postponed)
+            ->where('date', '<', $day->toDateString())
+            ->orderByDesc('date')
+            ->first()
+            ?->date;
+    }
+
+    /**
      * Time spent: computed from the start and end times, otherwise the duration typed in.
      */
     public function minutes(): ?int

@@ -8,8 +8,12 @@ use App\Http\Controllers\BadgeController;
 use App\Http\Controllers\BadgePeriodController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CompletedActivityController;
+use App\Http\Controllers\CompletedDayController;
+use App\Http\Controllers\CopiedDayController;
+use App\Http\Controllers\CopiedWeekController;
 use App\Http\Controllers\DayController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\QuickActivityController;
 use App\Http\Controllers\TimeSummaryController;
 use App\Http\Controllers\WorkTypeController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +30,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/', [CalendarController::class, 'index'])->name('calendar');
     Route::get('/calendrier/evenements', [CalendarController::class, 'events'])->name('calendar.events');
     Route::get('/jours/{date}', [DayController::class, 'show'])->name('days.show');
+    Route::post('/jours/{date}/saisie-rapide', [QuickActivityController::class, 'store'])->name('days.quick-activity.store');
+    Route::post('/jours/{date}/copie-jour', [CopiedDayController::class, 'store'])->name('days.copied-day.store');
+    Route::post('/jours/{date}/copie-semaine', [CopiedWeekController::class, 'store'])->name('days.copied-week.store');
+    Route::post('/jours/{date}/terminees', [CompletedDayController::class, 'store'])->name('days.completion.store');
 
     Route::post('/deconnexion', [LoginController::class, 'destroy'])->name('logout');
 
